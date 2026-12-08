@@ -1,28 +1,26 @@
 #
-# UEFI FD Configs
+# Xiaomi Redmi Note 9 (merlinx, MT6768) UEFI & Android boot.img v2 configuration
+# See docs/dtb-pitfalls.md and docs/memory-map.md before changing offsets or DTB.
 #
-[uefi_fd]
-base = 0x40080000
-size = 0x300000
 
-#
-# Android Boot Image Kernel Configs
-#
+[uefi_fd]
+base = 0x40080000 # Matches MemoryMapLib.c "UEFI FD" and base + kernel_offset
+size = 0x300000   # 3 MiB SILICIUM_UEFI.fd
+
 [boot_image_kernel]
 kernel_compression = "gzip"
-append_dtb         = false
+append_dtb         = false # Android boot.img v2 carries DTB in its own section
 
-#
-# Android Boot Image Configs
-#
 [boot_image]
 base           = 0x40078000
 cmdline        = "bootopt=64S3,32N2,64N2 androidboot.serialconsole=0"
+# Must be a clean compile-time base DTB (dtc -@ on mt6768.dts, ~104 KiB),
+# NOT a runtime-dumped /sys/firmware/fdt (see docs/dtb-pitfalls.md).
 dtb            = "Resources/DTBs/merlinx.dtb"
-dtb_offset     = 0x0BC08000
+dtb_offset     = 0x0BC08000 # Loads DTB at 0x4BC80000 (headroom to 0x4BCBE000)
 header_version = 2
-kernel_offset  = 0x00008000
+kernel_offset  = 0x00008000 # Loads Image.gz at 0x40080000
 pagesize       = 2048
-ramdisk_offset = 0x07C08000
+ramdisk_offset = 0x07C08000 # Loads FAT32 payload initrd at 0x47C80000 (<= 62 MiB)
 second_offset  = 0xBFF88000
 tags_offset    = 0x0BC08000

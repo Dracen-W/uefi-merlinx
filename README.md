@@ -1,40 +1,67 @@
-# Project Silicium UEFI for ARM64-Based Devices
+# uefi-merlinx
 
-[![Documentation](https://img.shields.io/badge/docs-unixnu.com-2A5BD7?logo=readthedocs&logoColor=white)](https://unixnu.com)
+[![Platform](https://img.shields.io/badge/SoC-MediaTek%20MT6768%20%2F%20Helio%20G85-1F6FEB)](docs/memory-map.md)
+[![Target](https://img.shields.io/badge/Device-Xiaomi%20Redmi%20Note%209%20(merlinx)-2EA043)](docs/building.md)
+[![Firmware](https://img.shields.io/badge/Base-Project%20Mu%20%2F%20Silicium%20UEFI-6E40C9)](docs/patches.md)
 
-UniXNU device documentation: [unixnu.com](https://unixnu.com).
+Dedicated EDK II / Project Mu UEFI firmware repository for the **Xiaomi Redmi Note 9 (`merlinx`, MediaTek MT6768 / MT6769Z / Helio G85)**, streamlined from [Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium) for [Dracen-W/UniXNU-merlinx](https://github.com/Dracen-W/UniXNU-merlinx) (iOS 16.7.16 / Darwin 22.6.0) and standalone ARM64 UEFI boot.
 
-<!-- ![Banner](https://github.com/Project-Silicium/Mu-Silicium/blob/main/Resources/Pictures/Banner.png) -->
+> **Why a standalone single-device repo?** Unrelated device packages (85 boards), unused SoC trees (`Nvidia`, `Qualcomm`, `Samsung`, `MT6789Pkg`), 161 unrelated DTBs, and 40 MB of unrelated device photos were pruned so the repository stays fast to clone, easy to audit, and free of upstream merge churn. Only `merlinx` and its MT6768 sibling reference `lancelot` (Redmi 9) are retained.
 
-## Description
+## Hardware Target (`merlinx`)
 
-This Project focuses on Making ARM-Based Devices Boot Operating Systems like Windows or Linux using Custom UEFI Firmware.
+| Component | Details |
+| :--- | :--- |
+| **Device** | Xiaomi Redmi Note 9 (`merlin` / `merlinx`, `merlinnfc`) |
+| **SoC** | MediaTek MT6768 / MT6769Z (Helio G85), ARMv8.2-A (6× Cortex-A55 + 2× Cortex-A75) |
+| **RAM** | 4 GiB LPDDR4X (`0x40000000..0x13FFFFFFF`), ~2.74 GiB (`2,807.3 MiB`) usable in XNU via `DarwinBoot@59fcf5d` excluded-range window |
+| **Display** | 1080×2340 DSI panel, pre-initialized by MediaTek LK (`0x7D6B0020` / OVL0 active scanout `0x7D784000`) |
+| **Storage** | eMMC 5.1 (`MSDC0` at `0x11230000`) + initrd FAT32 ramdisk published via `MerlinxBootMemoryDxe` |
+| **Buttons** | Volume Down via MTK Keypad matrix (`0x10010000`); Volume Up (`HOMEKEY`) & Power (`PWRKEY`) via MT6358 PMIC (`MT6358PmicDxe`) |
+| **UEFI Load Address** | `FD_BASE = 0x40080000`, `FD_SIZE = 0x00300000` (3 MiB), Android `boot.img` v2 (`pagesize=2048`) |
 
-## Resources
+## Documentation
 
-- [Status](Status.md)
-- [Building](Building.md)
-- [Guides](https://github.com/Project-Silicium/Guides/blob/main/README.md)
-- [Discord Server](https://discord.gg/Dx2QgMx7Sv)
+- **[Building Guide](docs/building.md)** — Linux / UniXNU build steps, EDK II `BaseTools`, `CLANGPDB` toolchain, and `mkbootimg.py` v2 packaging.
+- **[DTB Alignment & Bring-Up Pitfalls](docs/dtb-pitfalls.md)** — Critical lessons learned: why runtime-dumped `/sys/firmware/fdt` (250 KB) breaks MediaTek LK (`error cmdline overflow` / 10–11s WDT reboot), how to compile a clean base `merlinx.dtb` with `dtc -@` from `android_kernel_xiaomi_mt6768_S`, and the `tail=0` flash-offset trap.
+- **[Physical Memory Map](docs/memory-map.md)** — Complete MT6768 DDR and MMIO layout across `MemoryMapLib.c`, `MerlinxBootMemoryDxe.c`, and XNU `pmap: excluded memory`.
+- **[Patches & MuPatches Policy](docs/patches.md)** — Why `patches/0001-merlinx-custom-boot-menu.patch` is mandatory on `merlinx` (eMMC `ConnectAll` timeout workaround + alpha-preserving GOP blt) while `Resources/MuPatches/` is kept for reference only.
 
-## Frequently asked Questions
+## Repository Layout
 
-### **Is my Device Supported in this Project?**
-- To Check if your Device is Supported, Take a Look at the Status Page Referenced in the Section Above.
+```text
+uefi-merlinx/
+├── BootShim/                       # ARM64 Linux-header shim prepended to SILICIUM_UEFI.fd
+├── Common/                         # Submodules: Mu, Mu_OEM_Sample
+├── Mu_Basecore/                    # Submodule: Project Mu EDK II basecore + BaseTools
+├── Platforms/Xiaomi/
+│   ├── merlinxPkg/                 # Primary board package (DSC/FDF, MemoryMapLib, KeypadDeviceLib, MerlinxBootMemoryDxe)
+│   └── lancelotPkg/                # MT6768 sibling reference (Redmi 9)
+├── Resources/
+│   ├── Configs/                    # merlinx.toml (and lancelot.toml reference)
+│   ├── DTBs/                       # Clean compile-time merlinx.dtb (104 KB) + lancelot.dtb (109 KB)
+│   ├── MuPatches/                  # Reference-only upstream Mu-Silicium patches (not enabled by default)
+│   └── Scripts/mkbootimg.py        # Android boot image v2 packer
+├── Silicon/
+│   ├── MediaTek/                   # MT6768Pkg + MediaTekPkg (MT6358 PMIC, WDT, MSDC, GIC)
+│   └── Silicium/                   # Project Silicium core (Sec/PrePi, FrameBuffer, Keypad, OpenSSL)
+├── patches/
+│   └── 0001-merlinx-custom-boot-menu.patch  # Mandatory Mu_Basecore patch for merlinx
+└── docs/                           # Technical guides & hardware bring-up documentation
+```
 
-### **What do I do if my Device isn't Supported in this Project?**
-- We made some Guides that Explain How to Port your Device that are Referenced in the Section Above.
+## Quick Build (via UniXNU-merlinx)
 
-## Credits
+From a `UniXNU-merlinx` checkout on Linux (x86_64):
 
-[Microsoft](https://github.com/microsoft/) for their [Project Mu](https://microsoft.github.io/mu/) which Powers this Project. <br>
-[WOA-Project](https://github.com/WOA-Project/) for their [mu_andromeda_platforms](https://github.com/WOA-Project/mu_andromeda_platforms/) which is used as Base for this Project. <br>
-[Project Aloha](https://github.com/Project-Aloha/) for their [mu_aloha_platforms](https://github.com/Project-Aloha/mu_aloha_platforms/) which is used as Reference for some SoCs. <br>
-[Open Surface RT](https://openrt.gitbook.io/open-surfacert/) for their Help on Tegra Related Stuff.
+```bash
+git submodule update --init --recursive
+./unixnu build firmware --uefi /path/to/uefi-merlinx
+```
 
-[sonic011gamer](https://github.com/sonic011gamer/) and [halal-beef](https://github.com/halal-beef/) for their Amazing Work on Exynos Related Stuff.
+For manual EDK II `build` invocation and standalone `boot.img` repacking, see [docs/building.md](docs/building.md).
 
-## License
+## Credits & License
 
-All code except drivers in `GPLDrivers` & `GPLApplications` & `GPLLibrary` directories are licensed under BSD-2-Clause. <br />
-GPL Drivers are licensed under `GPLv2` or later license.
+Built on [Project Mu](https://microsoft.github.io/mu/) (Microsoft) and [Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium).  
+All non-GPL code is licensed under **BSD-2-Clause-Patent** (see [LICENSE](LICENSE)); GPL drivers/libraries remain under GPLv2 or later.
